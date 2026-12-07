@@ -1,4 +1,8 @@
 import json
+import os
+import pty
+import re
+import select
 import selectors
 import socket
 import sqlite3
@@ -7,9 +11,14 @@ import subprocess
 import tempfile
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def future_start():
+    return (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
 
 
 def frame(message):
@@ -84,20 +93,87 @@ class Integration(unittest.TestCase):
         self.assertEqual(peer.call("LOGIN", **credentials), {"username": name})
         return peer
 
+    def test_interactive_menu_pages(self):
+        owner = self.login("owner")
+        self.login("other")
+        self.login("guest")
+        # Filter across a wire-page boundary before counting five visible events.
+        with sqlite3.connect(self.db) as db:
+            for i in range(1, 23):
+                db.execute("INSERT INTO events VALUES(?,?,?,?,?)",
+                           (i, "other" if i <= 16 else "owner", future_start(), "Room", str(i) + "x"*3990))
+            db.executemany("INSERT INTO participation VALUES(?,?,?)",
+                           [(22, "other", "joined"), (1, "owner", "invited"), (17, "guest", "requested")])
+
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        client = subprocess.Popen([ROOT / "client", "localhost", str(self.port)], stdin=slave,
+                                  stdout=slave, stderr=slave)
+        self.addCleanup(self.stop, client)
+
+        def screen(command=None, end="Select > "):
+            if command is not None:
+                os.write(master, (command + "\n").encode())
+            data = bytearray()
+            while not data.endswith(end.encode()):
+                self.assertTrue(select.select([master], [], [], 4)[0], "Timed out waiting for " + end)
+                data.extend(os.read(master, 8192))
+            return re.sub(r"\x1b\[[0-9;]*m", "", data.decode())
+
+        screen()
+        self.assertIn("8. View event participants", screen("LOGIN owner | demo-password"))
+        self.assertIn("Page 1", screen("6"))
+        self.assertIn("Page 2", screen("1"))
+        self.assertIn("Event ID 1 ", screen("2"))
+        screen("0")
+        pending = screen("7")
+        self.assertIn("Invited by: other", pending)
+        self.assertIn("Requested by: guest", pending)
+        self.assertNotIn("3. Select an event", pending)
+        screen("0")
+        first = screen("8")
+        self.assertEqual(re.findall(r"Event ID (\d+)", first), ["17", "18", "19", "20", "21"])
+        self.assertNotIn("Previous page", first)
+        last = screen("1")
+        self.assertIn("Event ID 22 ", last)
+        self.assertNotIn("Next page", last)
+        screen("3", "Event ID > ")
+        members = screen("22")
+        self.assertIn("other", members)
+        self.assertNotIn("Next page", members)
+        self.assertIn("Your events - Page 2", screen("0"))
+        screen("3", "Event ID > ")
+        self.assertIn("No participants.", screen("17"))
+        self.assertIn("Your events - Page 2", screen("0"))
+        screen("0")
+        screen("5")
+        screen("3", "Event ID > ")
+        screen("17", "Requester username > ")
+        self.assertIn("Join request approved.", screen("guest"))
+        self.assertEqual(owner.call("LIST_PARTICIPANTS", event_id=17)["participants"], [{"username":"guest"}])
+        empty = screen("5")
+        self.assertIn("No matching entries.", empty)
+        self.assertNotIn("3. Select an event", empty)
+        screen("0")
+        os.write(master, b"0\n")
+        self.assertEqual(client.wait(timeout=4), 0)
+
     def test_event_lifecycle(self):
         an, binh, chi = map(self.login, ("an", "binh", "chi"))
-        event = an.call("CREATE_EVENT", starts_at="2026-11-28T19:00:00+07:00",
+        event = an.call("CREATE_EVENT", starts_at=future_start(),
                         location="Thư viện", description="Học nhóm")["event_id"]
         fields = dict(event_id=event)
         self.assertEqual(chi.call("INVITE", username="binh", **fields), "FORBIDDEN")
         self.assertEqual(an.call("INVITE", username="missing", **fields), "NOT_FOUND")
         self.assertEqual(an.call("INVITE", username="binh", **fields), {})
         self.assertEqual(binh.receive(), dict(type="notification", op="INVITE_RECEIVED",
-                                              event_id=event, **{"from": "an"}))
+                                              event_id=event, description="Học nhóm", **{"from": "an"}))
         self.assertEqual(an.call("INVITE", username="binh", **fields), "CONFLICT")
         self.assertEqual(chi.call("ACCEPT_INVITE", **fields), "NOT_FOUND")
         self.assertEqual(chi.call("JOIN_REQUEST", **fields), {})
-        self.assertEqual(an.receive()["op"], "JOIN_REQUEST_RECEIVED")
+        self.assertEqual(an.receive(), dict(type="notification", op="JOIN_REQUEST_RECEIVED",
+                                            event_id=event, description="Học nhóm", **{"from": "chi"}))
         self.assertEqual(binh.call("APPROVE_JOIN", username="chi", **fields), "FORBIDDEN")
         self.stop(self.server)
         self.start()
@@ -116,14 +192,50 @@ class Integration(unittest.TestCase):
         self.assertEqual(binh.call("LIST_PARTICIPANTS", **fields), "FORBIDDEN")
         binh.close()
         self.assertEqual(an.call("CREATE_EVENT", starts_at="invalid"), "BAD_REQUEST")
-        self.assertEqual(an.call("CREATE_EVENT", starts_at="2026-12-01T12:00:00Z",
+        self.assertEqual(an.call("CREATE_EVENT", starts_at=future_start(),
                                  location="A", description="B"), {"event_id": 2})
         self.assertEqual(an.call("INVITE", event_id=2, username="binh"), {})
         self.assertEqual(self.login("binh", False).call("LIST_PENDING")["invites"][0]["event_id"], 2)
 
+    def test_online_join_approval(self):
+        owner, guest = self.login("owner"), self.login("guest")
+        event = owner.call("CREATE_EVENT", starts_at=future_start(), location="B1",
+                           description="Học nhóm")
+        self.assertEqual(guest.call("JOIN_REQUEST", **event), {})
+        owner.receive()
+        self.assertEqual(owner.call("APPROVE_JOIN", username="guest", **event), {})
+        self.assertEqual(guest.receive(), dict(type="notification", op="JOIN_REQUEST_APPROVED",
+                                               description="Học nhóm", **event, **{"from": "owner"}))
+        self.assertEqual(owner.call("APPROVE_JOIN", username="guest", **event), "NOT_FOUND")
+        self.assertEqual(guest.call("LIST_PENDING"), {"invites": [], "join_requests": []})
+
+    def test_new_event_requires_future_start(self):
+        owner = self.login("owner")
+        now = datetime.now(timezone.utc)
+        # Offsets make the past time look later and the future time look earlier.
+        past = (now - timedelta(minutes=5)).astimezone(timezone(timedelta(hours=7))).isoformat()
+        future = (now + timedelta(minutes=5)).astimezone(timezone(timedelta(hours=-8))).isoformat()
+        fields = dict(location="A", description="Meeting")
+        for stamp in (past, now.isoformat().replace("+00:00", "Z")):
+            owner.socket.sendall(owner.packet("CREATE_EVENT", starts_at=stamp, **fields))
+            self.assertEqual(owner.receive()["error"], {
+                "code": "BAD_REQUEST", "message": "Start time must be in the future."})
+        self.assertEqual(owner.call("CREATE_EVENT", starts_at=past, creation_key="retry", **fields),
+                         "BAD_REQUEST")
+        created = owner.call("CREATE_EVENT", starts_at=future, creation_key="retry", **fields)
+        self.assertEqual(created, {"event_id": 1})
+
+        # Model an existing event whose start has passed without timing-dependent sleeps.
+        with sqlite3.connect(self.db) as db:
+            db.execute("UPDATE events SET starts_at=? WHERE id=?", (past, created["event_id"]))
+        retry = dict(fields, starts_at=past, creation_key="retry")
+        self.assertEqual(owner.call("CREATE_EVENT", **retry), created)
+        self.assertEqual(owner.call("CREATE_EVENT", **dict(retry, location="B")), "CONFLICT")
+        self.assertEqual(len(owner.call("LIST_EVENTS")["events"]), 1)
+
     def test_pagination_and_retry(self):
         owner = self.login("owner")
-        fields = dict(starts_at="2028-02-29T12:00:00Z", location="A", description='"' * 4096)
+        fields = dict(starts_at="9996-02-29T12:00:00Z", location="A", description='"' * 4096)
         expected = []
         for i in range(20):
             result = owner.call("CREATE_EVENT", creation_key=str(i), **fields)
@@ -190,7 +302,7 @@ class Integration(unittest.TestCase):
         reader = self.login("reader")
         writer = self.login("writer")
         for _ in range(8):
-            writer.call("CREATE_EVENT", starts_at="2026-12-01T12:00:00Z",
+            writer.call("CREATE_EVENT", starts_at=future_start(),
                         location="A", description="x" * 4000)
         reader.socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
         reader.socket.sendall(b"".join(reader.packet("LIST_EVENTS") for _ in range(800)))
@@ -198,7 +310,7 @@ class Integration(unittest.TestCase):
 
     def test_notification_at_idle_terminal(self):
         owner = self.login("owner")
-        event = owner.call("CREATE_EVENT", starts_at="2026-11-28T19:00:00Z",
+        event = owner.call("CREATE_EVENT", starts_at=future_start(),
                            location="A", description="Test")["event_id"]
         with subprocess.Popen([ROOT / "client", "localhost", str(self.port)],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as client:
@@ -229,7 +341,7 @@ class Integration(unittest.TestCase):
         with sqlite3.connect(self.db) as db:
             db.execute("INSERT INTO events VALUES (?, ?, ?, ?, ?)",
                        (limit - 1, "owner", "2026-12-01T12:00:00Z", "A", "Seed"))
-        fields = dict(starts_at="2026-12-01T12:00:00Z", location="A", description="Test",
+        fields = dict(starts_at=future_start(), location="A", description="Test",
                       creation_key="last-event")
         self.assertEqual(owner.call("CREATE_EVENT", **fields), {"event_id": limit})
         self.assertEqual(owner.call("CREATE_EVENT", **fields), {"event_id": limit})

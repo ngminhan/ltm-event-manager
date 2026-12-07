@@ -25,7 +25,7 @@ Sau khi build, thư mục hiện tại có hai chương trình `./server` và `.
 
 ## Chạy demo với bốn terminal
 
-Kịch bản gồm một server và ba client. An tạo buổi học nhóm, mời Bình và duyệt yêu cầu của Chi. Cuối buổi demo, An xem được cả hai người trong danh sách thành viên.
+Kịch bản gồm một server và ba client. An tạo buổi học nhóm, mời Bình và duyệt yêu cầu của Chi.
 
 ### 1. Khởi động server ở terminal 1
 
@@ -43,58 +43,49 @@ Mở terminal 2, 3 và 4 tại cùng thư mục. Chạy lệnh sau trong **mỗi
 ./client 127.0.0.1 5050
 ```
 
-Sau khi client hiện danh sách lệnh, nhập từng dòng vào đúng terminal. Nếu đã tạo các tài khoản này trong `demo.db`, chỉ cần chạy dòng `LOGIN` tương ứng.
+Trong mỗi terminal, đăng ký rồi đăng nhập bằng tên tài khoản và mật khẩu tương ứng trong bảng dưới đây.
 
-**Terminal 2 · An**
+| Terminal | Tên tài khoản | Mật khẩu |
+| --- | --- | --- |
+| 2 | `an` | `demo-password` |
+| 3 | `binh` | `demo-password` |
+| 4 | `chi` | `demo-password` |
 
-```text
-REGISTER an | demo-password
-LOGIN an | demo-password
-```
+Sau khi đăng nhập, menu có tám mục:
 
-**Terminal 3 · Bình**
+| Số | Thao tác | Số | Tra cứu và thao tác khác |
+| --- | --- | --- | --- |
+| 1 | Create an event | 5 | Approve a join request |
+| 2 | Invite a user to an event | 6 | View events |
+| 3 | Accept an invitation | 7 | View pending invitations and join requests |
+| 4 | Request to join an event | 8 | View event participants |
 
-```text
-REGISTER binh | demo-password
-LOGIN binh | demo-password
-```
-
-**Terminal 4 · Chi**
-
-```text
-REGISTER chi | demo-password
-LOGIN chi | demo-password
-```
+Mỗi trang danh sách hiển thị tối đa 5 mục. Tại `Select >`, chọn `1. Next page` hoặc `2. Previous page` khi có trang tương ứng. Với mục 2–5 và 8, chọn `3. Select an event` rồi nhập mã thật tại `Event ID >`. Trong danh sách, `0. Back` quay về màn hình trước. Từ danh sách thành viên ở mục 8, thao tác này quay về đúng trang sự kiện vừa xem. Ở menu chính, `0. Quit` thoát client.
 
 ### 3. An tạo sự kiện
 
-Trong terminal 2, nhập:
+Trong terminal 2, An chọn `1. Create an event` rồi nhập lần lượt theo bảng. Chọn thời điểm bắt đầu trong tương lai, có múi giờ.
 
-```text
-CREATE_EVENT 2026-11-28T19:00:00+07:00 | Thư viện | Học nhóm
-```
+| Trường | Giá trị |
+| --- | --- |
+| Thời điểm bắt đầu | `2027-01-15T19:00:00+07:00` |
+| Địa điểm | `Thư viện` |
+| Mô tả | `Học nhóm` |
 
-Đọc trường `data.event_id` trong phản hồi. Các bước dưới đây giả sử mã sự kiện là `1`. Nếu server trả mã khác, thay `1` bằng mã đó trong mọi lệnh.
+Các bước sau giả sử client hiển thị `Event created. Event ID: 1.` Nếu mã khác, thay `1` bằng mã sự kiện thực tế.
 
 ### 4. Bình tham gia qua lời mời
 
-1. **An** nhập `INVITE 1 | binh`. Terminal của Bình tự hiện thông báo `INVITE_RECEIVED`.
-2. **Bình** nhập `LIST_PENDING`. Mảng `invites` có lời mời từ `an` cho sự kiện vừa tạo.
-3. **Bình** nhập `ACCEPT_INVITE 1`. Phản hồi có `"ok":true`.
+1. **An** chọn `2. Invite a user to an event`, chọn `3. Select an event`, nhập mã sự kiện `1` và tên người nhận `binh` để gửi lời mời.
+2. **Bình** nhận thông báo `an invited you to event 1 (Học nhóm).`
+3. **Bình** chọn `3. Accept an invitation`, xem lời mời từ An, chọn `3. Select an event` rồi nhập mã `1` để chấp nhận.
 
-### 5. Chi gửi yêu cầu và An kiểm tra kết quả
+### 5. Chi gửi yêu cầu và An duyệt
 
-1. **Chi** nhập `LIST_EVENTS` để xem sự kiện, rồi nhập `JOIN_REQUEST 1`.
-2. **An** nhận thông báo `JOIN_REQUEST_RECEIVED`. Nhập `LIST_PENDING` để thấy `chi` trong mảng `join_requests`.
-3. **An** nhập `APPROVE_JOIN 1 | chi`, rồi nhập `LIST_PARTICIPANTS 1`.
-
-Kết quả mong đợi trong trường `data` của phản hồi cuối:
-
-```json
-{"participants":[{"username":"binh"},{"username":"chi"}]}
-```
-
-Gõ `QUIT` trong từng client và nhấn `Ctrl+C` ở terminal server để kết thúc. Để kiểm tra dữ liệu đã lưu, chạy lại server với cùng tệp `demo.db`, mở client mới, đăng nhập bằng tài khoản An rồi nhập lại `LIST_PARTICIPANTS 1` với mã sự kiện thực tế.
+1. **Chi** chọn `4. Request to join an event`, tìm buổi học trong danh sách, chọn `3. Select an event` rồi nhập mã `1`.
+2. **An** nhận thông báo `chi requested to join event 1 (Học nhóm).`
+3. **An** chọn `5. Approve a join request`, chọn `3. Select an event`, nhập mã sự kiện `1` rồi nhập `chi` để duyệt. Terminal của An hiển thị `Join request approved.`
+4. **Chi** nhận thông báo `an approved your request to join event 1 (Học nhóm).` nếu đang online.
 
 ## Chạy kiểm thử
 

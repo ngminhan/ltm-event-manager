@@ -8,6 +8,7 @@ static const struct {
               [DENIED] = {"FORBIDDEN", "You do not have permission to perform this action."},
               [MISSING] = {"NOT_FOUND", "Account, event, or waitlist entry not found."},
               [CONFLICT] = {"CONFLICT", "The account already exists or the request conflicts with the current participation status."},
+              [START_NOT_FUTURE] = {"BAD_REQUEST", "Start time must be in the future."},
               [INTERNAL] = {"INTERNAL_ERROR", "The server could not process the request."}};
 
 bool init_store(sqlite3 *db) {

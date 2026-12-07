@@ -15,7 +15,7 @@ Server chủ động gửi `notification` tới tài khoản liên quan đang đ
 ```jsonl
 {"type":"request","id":1,"op":"LOGIN","username":"binh","password":"demo-password"}
 {"type":"response","id":1,"ok":true,"data":{"username":"binh"}}
-{"type":"notification","op":"INVITE_RECEIVED","event_id":42,"from":"an"}
+{"type":"notification","op":"INVITE_RECEIVED","event_id":42,"from":"an","description":"Học nhóm"}
 {"type":"request","id":2,"op":"ACCEPT_INVITE","event_id":42}
 {"type":"response","id":2,"ok":true,"data":{}}
 {"type":"request","id":3,"op":"ACCEPT_INVITE","event_id":99}
@@ -42,7 +42,8 @@ Các trường trong bảng được đặt cùng cấp với `type`, `id` và `
 
 ## Thông báo và lỗi
 
-- `INVITE_RECEIVED` và `JOIN_REQUEST_RECEIVED` có `event_id` và `from`. Server gửi chúng sau khi lưu thành công lời mời hoặc yêu cầu. Người nhận có thể dùng `LIST_PENDING` để xem các mục đang chờ.
+- `INVITE_RECEIVED` và `JOIN_REQUEST_RECEIVED` có `event_id`, `description` và `from`. Server gửi chúng sau khi lưu thành công lời mời hoặc yêu cầu. Người nhận có thể dùng `LIST_PENDING` để xem các mục đang chờ.
+- Sau khi duyệt thành công, server gửi `JOIN_REQUEST_APPROVED` cho người đã gửi yêu cầu nếu đang online, với cùng ba trường trên. Trường `from` là tên chủ sự kiện.
 - `BAD_REQUEST` cho yêu cầu thiếu trường, sai kiểu hoặc có thao tác không hỗ trợ.
 - `INVALID_CREDENTIALS` cho thông tin đăng nhập sai. `AUTH_REQUIRED` cho thao tác sự kiện khi chưa đăng nhập.
 - `FORBIDDEN` khi tài khoản hiện tại thiếu quyền. `NOT_FOUND` khi tài khoản, sự kiện hoặc mục đang chờ cần xử lý không tồn tại.
