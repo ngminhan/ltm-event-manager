@@ -2,7 +2,7 @@
 #define EVENT_ACTION_H
 #include "service.h"
 #include <string.h>
-typedef enum { OK, BAD, AUTH, INVALID, DENIED, MISSING, CONFLICT, INTERNAL } Result;
+typedef enum { OK, BAD, AUTH, INVALID, DENIED, MISSING, CONFLICT, START_NOT_FUTURE, INTERNAL } Result;
 typedef struct {
     sqlite3 *db;
     Session *session;

@@ -1,8 +1,13 @@
+#define _DEFAULT_SOURCE
+#define _DARWIN_C_SOURCE
 #include "action.h"
 #include <ctype.h>
 #include <stdio.h>
+#include <time.h>
 
-static bool timestamp(const char *s) {
+enum { DESCRIPTION_LIMIT = 4096 };
+
+static bool timestamp(const char *s, struct timespec *instant) {
     if (!valid_text(s, 64) || strlen(s) < 20)
         return false;
     const char *pattern = "dddd-dd-ddTdd:dd:dd";
@@ -16,26 +21,51 @@ static bool timestamp(const char *s) {
     days[2] += year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     if (month < 1 || month > 12 || day < 1 || day > days[month] || h > 23 || m > 59 || sec > 59)
         return false;
+    struct tm utc = {.tm_year = year - 1900, .tm_mon = month - 1, .tm_mday = day,
+                     .tm_hour = h, .tm_min = m, .tm_sec = sec};
     s += 19;
+    long nanos = 0;
+    bool subnanosecond = false;
     if (*s == '.') {
         if (!isdigit((unsigned char)*++s))
             return false;
-        while (isdigit((unsigned char)*s))
+        long place = 100000000;
+        while (isdigit((unsigned char)*s)) {
+            nanos += (*s - '0') * place;
+            if (!place && *s != '0')
+                subnanosecond = true;
+            place /= 10;
             s++;
+        }
     }
-    if (strcmp(s, "Z") == 0)
-        return true;
-    return strlen(s) == 6 && (*s == '+' || *s == '-') && s[3] == ':' &&
-           isdigit((unsigned char)s[1]) && isdigit((unsigned char)s[2]) &&
-           isdigit((unsigned char)s[4]) && isdigit((unsigned char)s[5]) &&
-           sscanf(s + 1, "%2d:%2d", &h, &m) == 2 && h < 24 && m < 60;
+    if (strcmp(s, "Z") != 0) {
+        if (strlen(s) != 6 || (*s != '+' && *s != '-') || s[3] != ':' ||
+            !isdigit((unsigned char)s[1]) || !isdigit((unsigned char)s[2]) ||
+            !isdigit((unsigned char)s[4]) || !isdigit((unsigned char)s[5]) ||
+            sscanf(s + 1, "%2d:%2d", &h, &m) != 2 || h >= 24 || m >= 60)
+            return false;
+        int sign = *s == '+' ? 1 : -1;
+        utc.tm_hour -= sign * h;
+        utc.tm_min -= sign * m;
+    }
+    // Round up finer fractions for strict comparison with the nanosecond clock.
+    nanos += subnanosecond;
+    utc.tm_sec += nanos / 1000000000;
+    instant->tv_sec = timegm(&utc);
+    instant->tv_nsec = nanos % 1000000000;
+    return true;
 }
 
 static Result insert_event(Action *a) {
-    if (!timestamp(field(a->request, "starts_at")) ||
+    struct timespec start, now;
+    if (!timestamp(field(a->request, "starts_at"), &start) ||
         !valid_text(field(a->request, "location"), 512) ||
-        !valid_text(field(a->request, "description"), 4096))
+        !valid_text(field(a->request, "description"), DESCRIPTION_LIMIT))
         return BAD;
+    if (clock_gettime(CLOCK_REALTIME, &now) != 0)
+        return INTERNAL;
+    if (start.tv_sec < now.tv_sec || (start.tv_sec == now.tv_sec && start.tv_nsec <= now.tv_nsec))
+        return START_NOT_FUTURE;
     sqlite3_stmt *s = prepare(a, "INSERT INTO events(owner,starts_at,location,description) "
                                  "SELECT :actor,:starts_at,:location,:description "
                                  "WHERE COALESCE((SELECT MAX(id) FROM events), 0) < ?");
@@ -58,13 +88,16 @@ Result participation(Action *a) {
     bool invite = is_op(a, "INVITE"), approve = is_op(a, "APPROVE_JOIN");
     if (!a->event || ((invite || approve) && !valid_text(a->target, USER_LIMIT)))
         return BAD;
-    sqlite3_stmt *s = prepare(a, "SELECT owner FROM events WHERE id=:event");
+    sqlite3_stmt *s = prepare(a, "SELECT owner,description FROM events WHERE id=:event");
     if (!s)
         return INTERNAL;
     int rc = sqlite3_step(s);
     char owner[USER_LIMIT + 1];
-    if (rc == SQLITE_ROW)
+    char description[DESCRIPTION_LIMIT + 1];
+    if (rc == SQLITE_ROW) {
+        snprintf(description, sizeof description, "%s", sqlite3_column_text(s, 1));
         snprintf(owner, sizeof owner, "%s", sqlite3_column_text(s, 0));
+    }
     sqlite3_finalize(s);
     if (rc != SQLITE_ROW)
         return rc == SQLITE_DONE ? MISSING : INTERNAL;
@@ -93,13 +126,15 @@ Result participation(Action *a) {
         return result;
     if (!sqlite3_changes(a->db))
         return MISSING;
-    if (invite || is_op(a, "JOIN_REQUEST")) {
+    if (invite || approve || is_op(a, "JOIN_REQUEST")) {
         cJSON *note = cJSON_CreateObject();
         cJSON_AddStringToObject(note, "type", "notification");
-        cJSON_AddStringToObject(note, "op", invite ? "INVITE_RECEIVED" : "JOIN_REQUEST_RECEIVED");
+        const char *op = invite ? "INVITE_RECEIVED" : approve ? "JOIN_REQUEST_APPROVED" : "JOIN_REQUEST_RECEIVED";
+        cJSON_AddStringToObject(note, "op", op);
+        cJSON_AddStringToObject(note, "description", description);
         cJSON_AddNumberToObject(note, "event_id", (double)a->event);
         cJSON_AddStringToObject(note, "from", a->session->username);
-        a->notify(invite ? a->target : owner, note);
+        a->notify((invite || approve) ? a->target : owner, note);
         cJSON_Delete(note);
     }
     return OK;
