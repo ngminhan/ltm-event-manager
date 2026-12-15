@@ -638,6 +638,8 @@ static bool display(void *context, const cJSON *message) {
         const char *op = field(message, "op");
         if (op && !strcmp(op, "INVITE_RECEIVED"))
             action = "invited you to";
+        else if (op && !strcmp(op, "INVITE_ACCEPTED"))
+            action = "accepted your invitation to";
         else if (op && !strcmp(op, "JOIN_REQUEST_RECEIVED"))
             action = "requested to join";
         else if (op && !strcmp(op, "JOIN_REQUEST_APPROVED"))

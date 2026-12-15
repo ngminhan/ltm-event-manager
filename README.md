@@ -79,6 +79,7 @@ Các bước sau giả sử client hiển thị `Event created. Event ID: 1.` N�
 1. **An** chọn `2. Invite a user to an event`, chọn `1. Select an event`, nhập mã sự kiện `1` và tên người nhận `binh` để gửi lời mời.
 2. **Bình** nhận thông báo `an invited you to event 1 (Học nhóm).`
 3. **Bình** chọn `3. Accept an invitation`, xem lời mời từ An, chọn `1. Select an event` rồi nhập mã `1` để chấp nhận.
+4. **An** nhận thông báo màu tím in đậm `binh accepted your invitation to event 1 (Học nhóm).` nếu đang online.
 
 ### 5. Chi gửi yêu cầu và An duyệt
 

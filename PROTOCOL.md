@@ -42,6 +42,7 @@ Các trường trong bảng được đặt cùng cấp với `type`, `id` và `
 
 ## Thông báo và lỗi
 
+- Khi người được mời chấp nhận thành công, server gửi `INVITE_ACCEPTED` cho chủ sự kiện đang online. Bản tin gồm `event_id`, `description` và `from` là tên người vừa chấp nhận.
 - `INVITE_RECEIVED` và `JOIN_REQUEST_RECEIVED` có `event_id`, `description` và `from`. Server gửi chúng sau khi lưu thành công lời mời hoặc yêu cầu. Người nhận có thể dùng `LIST_PENDING` để xem các mục đang chờ.
 - Sau khi duyệt thành công, server gửi `JOIN_REQUEST_APPROVED` cho người đã gửi yêu cầu nếu đang online, với cùng ba trường trên. Trường `from` là tên chủ sự kiện.
 - `BAD_REQUEST` cho yêu cầu thiếu trường, sai kiểu hoặc có thao tác không hỗ trợ.

@@ -95,7 +95,7 @@ class Integration(unittest.TestCase):
 
     def test_interactive_menu_pages(self):
         owner = self.login("owner")
-        self.login("other")
+        other = self.login("other")
         self.login("guest")
         # Filter across a wire-page boundary before counting five visible events.
         with sqlite3.connect(self.db) as db:
@@ -112,13 +112,15 @@ class Integration(unittest.TestCase):
                                   stdout=slave, stderr=slave)
         self.addCleanup(self.stop, client)
 
-        def screen(command=None, end="Select > "):
+        def screen(command=None, end="Select > ", raw=False):
             if command is not None:
                 os.write(master, (command + "\n").encode())
             data = bytearray()
             while not data.endswith(end.encode()):
                 self.assertTrue(select.select([master], [], [], 4)[0], "Timed out waiting for " + end)
                 data.extend(os.read(master, 8192))
+            if raw:
+                return data.decode()
             return re.sub(r"\x1b\[[0-9;]*m", "", data.decode())
 
         screen()
@@ -159,6 +161,14 @@ class Integration(unittest.TestCase):
         self.assertIn("No matching entries.", empty)
         self.assertNotIn("Select an event", empty)
         screen("0")
+
+        event = owner.call("CREATE_EVENT", starts_at=future_start(), location="Room", description="Demo")
+        self.assertEqual(owner.call("INVITE", username="other", **event), {})
+        self.assertEqual(other.receive()["op"], "INVITE_RECEIVED")
+        self.assertEqual(other.call("ACCEPT_INVITE", **event), {})
+        self.assertEqual(owner.receive()["op"], "INVITE_ACCEPTED")
+        self.assertIn(f"\x1b[1;35mother accepted your invitation to event {event['event_id']} (Demo).\x1b[0m",
+                      screen(raw=True))
         os.write(master, b"0\n")
         self.assertEqual(client.wait(timeout=4), 0)
 
@@ -185,6 +195,9 @@ class Integration(unittest.TestCase):
         self.assertEqual(an.call("LIST_PENDING")["join_requests"], [dict(fields, username="chi")])
         self.assertEqual(an.call("APPROVE_JOIN", username="chi", **fields), {})
         self.assertEqual(binh.call("ACCEPT_INVITE", **fields), {})
+        self.assertEqual(an.receive(), dict(type="notification", op="INVITE_ACCEPTED",
+                                            event_id=event, description="Học nhóm", **{"from": "binh"}))
+        self.assertEqual(binh.call("ACCEPT_INVITE", **fields), "NOT_FOUND")
         self.assertEqual(binh.call("JOIN_REQUEST", **fields), "CONFLICT")
         self.assertEqual(an.call("LIST_EVENTS")["events"][0]["location"], "Thư viện")
         with sqlite3.connect(self.db) as db:
@@ -353,6 +366,7 @@ class Integration(unittest.TestCase):
         self.assertEqual(owner.call("INVITE", event_id=limit, username="guest"), {})
         self.assertEqual(guest.receive()["event_id"], limit)
         self.assertEqual(guest.call("ACCEPT_INVITE", event_id=limit), {})
+        self.assertEqual(owner.receive()["event_id"], limit)
         self.assertEqual(owner.call("LIST_PARTICIPANTS", event_id=limit),
                          {"participants": [{"username": "guest"}]})
         self.assertEqual(owner.call("CREATE_EVENT", **dict(fields, creation_key="overflow")),

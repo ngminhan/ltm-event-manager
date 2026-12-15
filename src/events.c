@@ -106,18 +106,23 @@ Result participation(Action *a) {
         return DENIED;
     if ((invite || approve) ? strcmp(a->target, owner) == 0 : creator)
         return CONFLICT;
-    const char *sql;
-    if (invite)
+    const char *sql, *op;
+    if (invite) {
+        op = "INVITE_RECEIVED";
         sql = "INSERT INTO participation SELECT :event,name,'invited' FROM users WHERE "
               "name=:username";
-    else if (approve)
+    } else if (approve) {
+        op = "JOIN_REQUEST_APPROVED";
         sql = "UPDATE participation SET state='joined' WHERE event=:event AND member=:username AND "
               "state='requested'";
-    else if (is_op(a, "JOIN_REQUEST"))
+    } else if (is_op(a, "JOIN_REQUEST")) {
+        op = "JOIN_REQUEST_RECEIVED";
         sql = "INSERT INTO participation VALUES(:event,:actor,'requested')";
-    else
+    } else {
+        op = "INVITE_ACCEPTED";
         sql = "UPDATE participation SET state='joined' WHERE event=:event AND member=:actor AND "
               "state='invited'";
+    }
     s = prepare(a, sql);
     if (!s)
         return INTERNAL;
@@ -126,17 +131,14 @@ Result participation(Action *a) {
         return result;
     if (!sqlite3_changes(a->db))
         return MISSING;
-    if (invite || approve || is_op(a, "JOIN_REQUEST")) {
-        cJSON *note = cJSON_CreateObject();
-        cJSON_AddStringToObject(note, "type", "notification");
-        const char *op = invite ? "INVITE_RECEIVED" : approve ? "JOIN_REQUEST_APPROVED" : "JOIN_REQUEST_RECEIVED";
-        cJSON_AddStringToObject(note, "op", op);
-        cJSON_AddStringToObject(note, "description", description);
-        cJSON_AddNumberToObject(note, "event_id", (double)a->event);
-        cJSON_AddStringToObject(note, "from", a->session->username);
-        a->notify((invite || approve) ? a->target : owner, note);
-        cJSON_Delete(note);
-    }
+    cJSON *note = cJSON_CreateObject();
+    cJSON_AddStringToObject(note, "type", "notification");
+    cJSON_AddStringToObject(note, "op", op);
+    cJSON_AddStringToObject(note, "description", description);
+    cJSON_AddNumberToObject(note, "event_id", (double)a->event);
+    cJSON_AddStringToObject(note, "from", a->session->username);
+    a->notify((invite || approve) ? a->target : owner, note);
+    cJSON_Delete(note);
     return OK;
 }
 
