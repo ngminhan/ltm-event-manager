@@ -60,7 +60,7 @@ Sau khi đăng nhập, menu có tám mục:
 | 3 | Accept an invitation | 7 | View pending invitations and join requests |
 | 4 | Request to join an event | 8 | View event participants |
 
-Mỗi trang danh sách hiển thị tối đa 5 mục. Tại `Select >`, chọn `1. Next page` hoặc `2. Previous page` khi có trang tương ứng. Với mục 2–5 và 8, chọn `3. Select an event` rồi nhập mã thật tại `Event ID >`. Trong danh sách, `0. Back` quay về màn hình trước. Từ danh sách thành viên ở mục 8, thao tác này quay về đúng trang sự kiện vừa xem. Ở menu chính, `0. Quit` thoát client.
+Mỗi trang danh sách hiển thị tối đa 5 mục. Tại `Select >`, chọn `2. Next page` hoặc `3. Previous page` khi có trang tương ứng. Với mục 2–5 và 8, chọn `1. Select an event` rồi nhập mã thật tại `Event ID >`. Trong danh sách, `0. Back` quay về màn hình trước. Từ danh sách thành viên ở mục 8, thao tác này quay về đúng trang sự kiện vừa xem. Ở menu chính, `0. Quit` thoát client.
 
 ### 3. An tạo sự kiện
 
@@ -76,15 +76,15 @@ Các bước sau giả sử client hiển thị `Event created. Event ID: 1.` N�
 
 ### 4. Bình tham gia qua lời mời
 
-1. **An** chọn `2. Invite a user to an event`, chọn `3. Select an event`, nhập mã sự kiện `1` và tên người nhận `binh` để gửi lời mời.
+1. **An** chọn `2. Invite a user to an event`, chọn `1. Select an event`, nhập mã sự kiện `1` và tên người nhận `binh` để gửi lời mời.
 2. **Bình** nhận thông báo `an invited you to event 1 (Học nhóm).`
-3. **Bình** chọn `3. Accept an invitation`, xem lời mời từ An, chọn `3. Select an event` rồi nhập mã `1` để chấp nhận.
+3. **Bình** chọn `3. Accept an invitation`, xem lời mời từ An, chọn `1. Select an event` rồi nhập mã `1` để chấp nhận.
 
 ### 5. Chi gửi yêu cầu và An duyệt
 
-1. **Chi** chọn `4. Request to join an event`, tìm buổi học trong danh sách, chọn `3. Select an event` rồi nhập mã `1`.
+1. **Chi** chọn `4. Request to join an event`, tìm buổi học trong danh sách, chọn `1. Select an event` rồi nhập mã `1`.
 2. **An** nhận thông báo `chi requested to join event 1 (Học nhóm).`
-3. **An** chọn `5. Approve a join request`, chọn `3. Select an event`, nhập mã sự kiện `1` rồi nhập `chi` để duyệt. Terminal của An hiển thị `Join request approved.`
+3. **An** chọn `5. Approve a join request`, chọn `1. Select an event`, nhập mã sự kiện `1` rồi nhập `chi` để duyệt. Terminal của An hiển thị `Join request approved.`
 4. **Chi** nhận thông báo `an approved your request to join event 1 (Học nhóm).` nếu đang online.
 
 ## Chạy kiểm thử

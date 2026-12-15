@@ -37,6 +37,7 @@ static const char COLOR_ACCENT[] = "\x1b[36m";
 static const char COLOR_SUCCESS[] = "\x1b[32m";
 static const char COLOR_WARNING[] = "\x1b[33m";
 static const char COLOR_ERROR[] = "\x1b[31m";
+static const char COLOR_NOTIFICATION[] = "\x1b[1;35m";
 static const char COLOR_RESET[] = "\x1b[0m";
 
 typedef struct {
@@ -363,12 +364,12 @@ static void render_page(const Client *c) {
         }
     }
     putchar('\n');
-    if (list->offset + PAGE_SIZE < list->row_count)
-        puts("1. Next page");
-    if (list->offset)
-        puts("2. Previous page");
     if (can_select(c))
-        puts("3. Select an event");
+        puts("1. Select an event");
+    if (list->offset + PAGE_SIZE < list->row_count)
+        puts("2. Next page");
+    if (list->offset)
+        puts("3. Previous page");
     puts("0. Back");
 }
 
@@ -448,14 +449,14 @@ static void navigate(Client *c, char *line) {
     const char *choice = trim(line);
     if (!strcmp(choice, "0")) {
         back(c);
-    } else if (!strcmp(choice, "1") && list->offset + PAGE_SIZE < list->row_count) {
+    } else if (!strcmp(choice, "2") && list->offset + PAGE_SIZE < list->row_count) {
         list->offset += PAGE_SIZE;
         if (!fill_page(c))
             c->done = true;
-    } else if (!strcmp(choice, "2") && list->offset) {
+    } else if (!strcmp(choice, "3") && list->offset) {
         list->offset -= PAGE_SIZE;
         render_page(c);
-    } else if (!strcmp(choice, "3") && can_select(c)) {
+    } else if (!strcmp(choice, "1") && can_select(c)) {
         list->selecting = true;
     } else {
         printf("%sInvalid selection. Please try again.%s\n", COLOR_ERROR, COLOR_RESET);
@@ -644,10 +645,10 @@ static bool display(void *context, const cJSON *message) {
     }
     if (action && sender && event) {
         const char *description = field(message, "description");
-        printf("%s %s event %" PRId64, sender, action, event);
+        printf("%s%s %s event %" PRId64, COLOR_NOTIFICATION, sender, action, event);
         if (description)
             printf(" (%s)", description);
-        puts(".");
+        printf(".%s\n", COLOR_RESET);
     } else {
         char *json = cJSON_PrintUnformatted(message);
         if (!json)
